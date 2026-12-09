@@ -1,0 +1,95 @@
+# SaferICO — smart-contract security scan for GitHub Actions.
+#
+# ⚠️ THIS FILE MUST SIT AT THE ROOT OF ITS OWN PUBLIC REPOSITORY.
+# GitHub resolves `uses: <owner>/<repo>@<ref>` to the action.yml at that repo's
+# root. It cannot be served from saferico.com and it cannot live in a
+# subdirectory of an unrelated repo. See README.md next to this file.
+#
+# A `composite` action, not `node20` and not `docker`, on purpose:
+#   · node20 would need the runner JS committed and rebuilt on every change —
+#     the scanner already downloads its current engine at run time, so pinning
+#     a build here would ship yesterday's detectors forever.
+#   · docker only runs on Linux runners and costs a pull on every job.
+# Composite is a few shell lines and works on ubuntu, macos and windows-with-bash.
+
+name: "SaferICO security scan"
+description: "Run the 201-detector SaferICO audit on every commit. Your source never leaves the runner."
+author: "SaferICO"
+
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  api-key:
+    description: "Your SaferICO API key. Store it as a repository secret and pass secrets.SAFERICO_API_KEY."
+    required: true
+  path:
+    description: "Directory to scan for .sol files."
+    required: false
+    default: "."
+  fail-on:
+    description: "Lowest severity that fails the build: critical | high | medium | low | none."
+    required: false
+    default: "high"
+  sarif:
+    description: "Write a SARIF file to this path for GitHub code scanning. Empty disables it."
+    required: false
+    default: ""
+  max-files:
+    description: "Stop after this many Solidity files."
+    required: false
+    default: "400"
+  exclude:
+    description: "Extra comma-separated globs to skip, on top of the built-in ones."
+    required: false
+    default: ""
+  comment-on-pr:
+    description: "Post (and keep updating) a single result comment on the pull request."
+    required: false
+    default: "true"
+  github-token:
+    description: "Token used for the PR comment. Needs permissions.pull-requests: write."
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  verdict:
+    description: "pass or fail"
+    value: ${{ steps.scan.outputs.verdict }}
+  critical:
+    description: "Number of critical findings"
+    value: ${{ steps.scan.outputs.critical }}
+  high:
+    description: "Number of high findings"
+    value: ${{ steps.scan.outputs.high }}
+  medium:
+    description: "Number of medium findings"
+    value: ${{ steps.scan.outputs.medium }}
+  low:
+    description: "Number of low findings"
+    value: ${{ steps.scan.outputs.low }}
+  findings:
+    description: "Total findings"
+    value: ${{ steps.scan.outputs.findings }}
+
+runs:
+  using: composite
+  steps:
+    - name: SaferICO scan
+      id: scan
+      shell: bash
+      env:
+        SAFERICO_API_KEY: ${{ inputs.api-key }}
+        SAFERICO_PATH: ${{ inputs.path }}
+        SAFERICO_FAIL_ON: ${{ inputs.fail-on }}
+        SAFERICO_SARIF: ${{ inputs.sarif }}
+        SAFERICO_MAX_FILES: ${{ inputs.max-files }}
+        SAFERICO_EXCLUDE: ${{ inputs.exclude }}
+        SAFERICO_NO_PR_COMMENT: ${{ inputs.comment-on-pr == 'true' && '0' || '1' }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+        # -f so an HTML error page is never executed as a script.
+        curl -fsSL https://saferico.com/sfi-ci.mjs -o "${RUNNER_TEMP}/sfi-ci.mjs"
+        node "${RUNNER_TEMP}/sfi-ci.mjs"
