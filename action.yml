@@ -12,7 +12,7 @@
 #   · docker only runs on Linux runners and costs a pull on every job.
 # Composite is a few shell lines and works on ubuntu, macos and windows-with-bash.
 
-name: "SaferICO security scan"
+name: "SaferICO Solidity Scan"
 description: "Run the 201-detector SaferICO audit on every commit. Your source never leaves the runner."
 author: "SaferICO"
 
